@@ -61,6 +61,12 @@ QString AdvancedNamingDialog::getFileName(bool isTestData) const
 {
     QString fileName;
 
+    // Command-line override takes precedence over all other naming options
+    if (!cmdLineFileName.isEmpty())
+    {
+        return "/" + cmdLineFileName;
+    }
+
     if (isTestData)
     {
         // For test data we ignore the disc details (as test data never has any)
@@ -370,4 +376,16 @@ void AdvancedNamingDialog::on_durationCheckBox_clicked()
 void AdvancedNamingDialog::on_discSideSpinBox_valueChanged()
 {
     updateSideHoldings();
+}
+
+// Set command-line filename override
+void AdvancedNamingDialog::setCmdLineFileName(const QString& fileName)
+{
+    cmdLineFileName = fileName;
+}
+
+// Clear command-line filename override
+void AdvancedNamingDialog::clearCmdLineFileName()
+{
+    cmdLineFileName.clear();
 }

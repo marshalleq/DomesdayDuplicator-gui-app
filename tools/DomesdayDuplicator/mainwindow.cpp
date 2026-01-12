@@ -254,10 +254,17 @@ void MainWindow::processCommandLineOptions()
 {
     qDebug() << "MainWindow::processCommandLineOptions(): Processing command line options";
 
-    // Update storage info path if capture directory override is specified
+    // Update capture directory if command-line override is specified
     if (!cmdLineCaptureDirectory.isEmpty()) {
+        configuration->setCaptureDirectory(cmdLineCaptureDirectory);
         storageInfo->setPath(cmdLineCaptureDirectory);
-        qInfo() << "Command line: Updated storage info path to:" << cmdLineCaptureDirectory;
+        qInfo() << "Command line: Set capture directory to:" << cmdLineCaptureDirectory;
+    }
+
+    // Update output filename if command-line override is specified
+    if (!cmdLineOutputFilename.isEmpty()) {
+        advancedNamingDialog->setCmdLineFileName(cmdLineOutputFilename);
+        qInfo() << "Command line: Set output filename to:" << cmdLineOutputFilename;
     }
 
     // Handle --stop-capture option

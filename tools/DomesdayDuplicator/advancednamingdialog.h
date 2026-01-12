@@ -71,6 +71,10 @@ public:
     void setPerSideNotesEnabled(bool enabled);
     void setPerSideMintEnabled(bool enabled);
 
+    // Command-line filename override (bypasses all other naming logic)
+    void setCmdLineFileName(const QString& fileName);
+    void clearCmdLineFileName();
+
 private slots:
     void on_filenameAutoRadioButton_clicked();
     void on_filenameAutoWithMetadataRadioButton_clicked();
@@ -96,4 +100,7 @@ private:
     QString notesHolding[100];
     bool perSideMintEnabled = false;
     QString mintHolding[100];
+
+    // Command-line filename override
+    QString cmdLineFileName;
 };
