@@ -33,6 +33,8 @@
 #endif
 #include "amplitudemeasurement.h"
 #include <QFile>
+#include <QStandardPaths>
+#include <QDir>
 #include <cmath>
 #include <cctype>
 #include <sstream>
@@ -179,6 +181,22 @@ MainWindow::MainWindow(const ILogger& log, QWidget* parent) :
     RefreshControlVisibility();
 }
 
+// Constructor with command line options
+MainWindow::MainWindow(const ILogger& log, bool startCapture, bool headless, bool stopCapture,
+                       const QString& outputFilename, const QString& captureDirectory, QWidget* parent) :
+    MainWindow(log, parent)
+{
+    // Store command line options
+    cmdLineStartCapture = startCapture;
+    cmdLineHeadless = headless;
+    cmdLineStopCapture = stopCapture;
+    cmdLineOutputFilename = outputFilename;
+    cmdLineCaptureDirectory = captureDirectory;
+
+    // Schedule command line processing after the event loop starts
+    QTimer::singleShot(500, this, &MainWindow::processCommandLineOptions);
+}
+
 MainWindow::~MainWindow()
 {
     // Save window and dialogue geometry
@@ -229,6 +247,99 @@ void MainWindow::RefreshControlVisibility()
     ui->recentMaxValueLabel->setVisible(showAdvancedCaptureStats);
     ui->recentMaxValueClippedPreLabel->setVisible(showAdvancedCaptureStats);
     ui->recentMaxValueClippedLabel->setVisible(showAdvancedCaptureStats);
+}
+
+// Process command line options
+void MainWindow::processCommandLineOptions()
+{
+    qDebug() << "MainWindow::processCommandLineOptions(): Processing command line options";
+
+    // Update storage info path if capture directory override is specified
+    if (!cmdLineCaptureDirectory.isEmpty()) {
+        storageInfo->setPath(cmdLineCaptureDirectory);
+        qInfo() << "Command line: Updated storage info path to:" << cmdLineCaptureDirectory;
+    }
+
+    // Handle --stop-capture option
+    if (cmdLineStopCapture) {
+        qInfo() << "Command line: Stopping any running capture and exiting";
+        if (isCaptureRunning) {
+            StopCapture();
+            // Wait longer for capture to stop and JSON metadata to be written
+            qInfo() << "Command line: Waiting for capture to complete and metadata to be written...";
+            QTimer::singleShot(8000, qApp, &QApplication::quit);
+        } else {
+            qInfo() << "Command line: No capture was running";
+            qApp->quit();
+        }
+        return;
+    }
+
+    // Handle --start-capture option
+    if (cmdLineStartCapture) {
+        qInfo() << "Command line: Starting capture automatically";
+
+        // Wait for USB device to be ready
+        if (!usbDevice->DevicePresent(configuration->getUsbPreferredDevice().toStdString())) {
+            qCritical() << "Command line: No USB capture device found";
+            qApp->quit();
+            return;
+        }
+
+        // Check if capture button is enabled (device ready)
+        if (!ui->capturePushButton->isEnabled()) {
+            qCritical() << "Command line: Capture device not ready";
+            qApp->quit();
+            return;
+        }
+
+        // Start capture
+        StartCapture();
+
+        // If headless mode, hide the window and start monitoring for stop requests
+        if (cmdLineHeadless) {
+            qInfo() << "Command line: Running in headless mode";
+            hide();
+
+            // Set up timer to check for stop requests
+            stopRequestTimer.reset(new QTimer(this));
+            connect(stopRequestTimer.get(), SIGNAL(timeout()), this, SLOT(checkForStopRequest()));
+            stopRequestTimer->start(500); // Check every 500ms
+            qInfo() << "Command line: Stop request monitoring started";
+        }
+    }
+}
+
+// Check for stop request file (for headless mode)
+void MainWindow::checkForStopRequest()
+{
+    QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    QString stopFilePath = QDir(tempDir).filePath("domesday_stop_request");
+
+    if (QFile::exists(stopFilePath)) {
+        qInfo() << "Command line: Stop request detected via file:" << stopFilePath;
+
+        // Remove the stop request file to signal we received it
+        QFile::remove(stopFilePath);
+
+        // Stop capture if running
+        if (isCaptureRunning) {
+            qInfo() << "Command line: Stopping capture due to stop request";
+            StopCapture();
+
+            // Wait for capture to complete and metadata to be written, then quit
+            qInfo() << "Command line: Waiting for capture to complete and metadata to be written...";
+            QTimer::singleShot(8000, qApp, &QApplication::quit);
+        } else {
+            qInfo() << "Command line: No capture was running, exiting";
+            qApp->quit();
+        }
+
+        // Stop monitoring
+        if (stopRequestTimer) {
+            stopRequestTimer->stop();
+        }
+    }
 }
 
 // Signal handlers ----------------------------------------------------------------------------------------------------

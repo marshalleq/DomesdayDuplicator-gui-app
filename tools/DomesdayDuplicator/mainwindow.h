@@ -56,6 +56,9 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(const ILogger& log, QWidget *parent = nullptr);
+    explicit MainWindow(const ILogger& log, bool startCapture, bool headless, bool stopCapture,
+                        const QString& outputFilename = QString(), const QString& captureDirectory = QString(),
+                        QWidget *parent = nullptr);
     ~MainWindow();
 
 private slots:
@@ -93,6 +96,10 @@ private slots:
     void on_actionAutomatic_capture_triggered();
     void on_limitDurationCheckBox_stateChanged(int arg1);
     void on_actionAdvanced_naming_triggered();
+
+    // Command line handling slots
+    void processCommandLineOptions();
+    void checkForStopRequest();
 
 private:
     struct AmplitudeRecord
@@ -189,4 +196,14 @@ private:
     void startPlayerControl();
     void updatePlayerRemoteDialog();
     void updateAmplitudeUI();
+
+    // Command line options
+    bool cmdLineStartCapture = false;
+    bool cmdLineHeadless = false;
+    bool cmdLineStopCapture = false;
+    QString cmdLineOutputFilename;
+    QString cmdLineCaptureDirectory;
+
+    // Stop request monitoring for headless mode
+    std::unique_ptr<QTimer> stopRequestTimer;
 };

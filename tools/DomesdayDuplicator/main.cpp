@@ -30,6 +30,14 @@
 #include <QDebug>
 #include <QtGlobal>
 #include <QCommandLineParser>
+#include <QStandardPaths>
+#include <QDir>
+#include <QFile>
+#include <QTimer>
+#include <fstream>
+#include <unistd.h>
+#include <sys/types.h>
+#include <signal.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -208,6 +216,13 @@ int main(int argc, char *argv[])
     parser.setApplicationDescription(
         "DomesdayDuplicator - LaserDisc RF sampler\n"
         "\n"
+        "Command line capture control:\n"
+        "  --start-capture: Automatically begin capture\n"
+        "  --headless: Run without GUI (requires --start-capture)\n"
+        "  --stop-capture: Stop running capture and exit\n"
+        "\n"
+        "All capture settings must be configured via GUI preferences.\n"
+        "\n"
         "(c)2018-2019 Simon Inns\n"
         "GPLv3 Open-Source - github: https://github.com/simoninns/DomesdayDuplicator");
     parser.addHelpOption();
@@ -218,11 +233,54 @@ int main(int argc, char *argv[])
                                        QCoreApplication::translate("main", "Show debug"));
     parser.addOption(showDebugOption);
 
+    // Option to start capture automatically (--start-capture)
+    QCommandLineOption startCaptureOption(QStringList() << "start-capture",
+                                          QCoreApplication::translate("main", "Start capture automatically"));
+    parser.addOption(startCaptureOption);
+
+    // Option to run in headless mode (--headless)
+    QCommandLineOption headlessOption(QStringList() << "headless",
+                                      QCoreApplication::translate("main", "Run without showing GUI (requires --start-capture)"));
+    parser.addOption(headlessOption);
+
+    // Option to stop running capture (--stop-capture)
+    QCommandLineOption stopCaptureOption(QStringList() << "stop-capture",
+                                         QCoreApplication::translate("main", "Stop any running capture and exit"));
+    parser.addOption(stopCaptureOption);
+
+    // Option to specify output filename (--output-file)
+    QCommandLineOption outputFileOption(QStringList() << "output-file",
+                                        QCoreApplication::translate("main", "Specify output filename (without extension)"),
+                                        QCoreApplication::translate("main", "filename"));
+    parser.addOption(outputFileOption);
+
+    // Option to specify capture directory (--capture-directory)
+    QCommandLineOption captureDirOption(QStringList() << "capture-directory",
+                                        QCoreApplication::translate("main", "Specify capture directory path"),
+                                        QCoreApplication::translate("main", "directory"));
+    parser.addOption(captureDirOption);
+
     // Process the command line arguments given by the user
     parser.process(a);
 
     // Get the configured settings from the parser
     bool isDebugOn = parser.isSet(showDebugOption);
+    bool isStartCapture = parser.isSet(startCaptureOption);
+    bool isHeadless = parser.isSet(headlessOption);
+    bool isStopCapture = parser.isSet(stopCaptureOption);
+    QString outputFilename = parser.value(outputFileOption);
+    QString captureDirectory = parser.value(captureDirOption);
+
+    // Validate command line options
+    if (isHeadless && !isStartCapture) {
+        qCritical() << "Error: --headless option requires --start-capture";
+        return 1;
+    }
+
+    if (isStartCapture && isStopCapture) {
+        qCritical() << "Error: Cannot specify both --start-capture and --stop-capture";
+        return 1;
+    }
 
     // If we're on Windows and the debug flag has been supplied, show a debug command console.
 #ifdef _WIN32
@@ -240,9 +298,51 @@ int main(int argc, char *argv[])
     // Process the command line options
     if (isDebugOn) showDebug = true;
 
-    qDebug() << "Starting main window process";
-    MainWindow w(*log.get());
-    w.show();
+    // Handle --stop-capture option - communicate with existing instance instead of creating new MainWindow
+    if (isStopCapture) {
+        qInfo() << "Command line: Attempting to stop running capture...";
 
-    return a.exec();
+        // Create stop request file for running instance to detect
+        QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+        QString stopFilePath = QDir(tempDir).filePath("domesday_stop_request");
+
+        QFile stopFile(stopFilePath);
+        if (stopFile.open(QIODevice::WriteOnly)) {
+            stopFile.write("STOP");
+            stopFile.close();
+            qInfo() << "Command line: Stop request sent via file:" << stopFilePath;
+
+            // Wait a moment to see if the running instance responds
+            QTimer::singleShot(5000, &a, &QApplication::quit);
+
+            // Check periodically if the stop file is removed (indicating the running instance processed it)
+            QTimer *checkTimer = new QTimer();
+            QObject::connect(checkTimer, &QTimer::timeout, [&a, stopFilePath, checkTimer]() {
+                if (!QFile::exists(stopFilePath)) {
+                    qInfo() << "Command line: Stop request processed by running instance";
+                    checkTimer->stop();
+                    checkTimer->deleteLater();
+                    a.quit();
+                }
+            });
+            checkTimer->start(100); // Check every 100ms
+
+            return a.exec();
+        } else {
+            qCritical() << "Command line: Failed to create stop request file";
+            return 1;
+        }
+    }
+
+    qDebug() << "Starting main window process";
+    MainWindow w(*log.get(), isStartCapture, isHeadless, false, outputFilename, captureDirectory);
+
+    // Only show window if not in headless mode
+    if (!isHeadless) {
+        w.show();
+    }
+
+    int result = a.exec();
+
+    return result;
 }
