@@ -1698,6 +1698,11 @@ void MainWindow::updateAmplitudeLabel()
     if (isCaptureRunning && !isCaptureStopping)
     {
         amplitudeRecord.push_back({ std::chrono::steady_clock::now(), amplitude });
+
+        // In headless mode, output amplitude to console periodically
+        if (cmdLineHeadless && amplitudeRecord.size() % 10 == 0) { // Every 10 seconds
+            qInfo() << "RMS Amplitude:" << QString::number(amplitude, 'f', 3);
+        }
     }
     ui->meanAmplitudeLabel->setText(QString::number(amplitude, 'f', 3));
 }
