@@ -9,8 +9,7 @@ Automatically starts capture when the application launches.
 
 **Requirements:**
 - USB capture device must be connected and detected
-- All capture settings (output directory, format, etc.) are configured via GUI preferences
-- Advanced naming settings are used for file naming
+- Capture settings configured via GUI preferences (see Configuration section below)
 
 **Usage:**
 ```bash
@@ -44,10 +43,7 @@ Specifies a custom output filename (without extension) or full path for the capt
 
 **Usage:**
 ```bash
-# Relative filename (saved to configured capture directory)
 ./DomesdayDuplicator --start-capture --output-file my_vhs_capture
-
-# Absolute path (saved to specified location)
 ./DomesdayDuplicator --start-capture --output-file /run/media/user/2TB/Captures/my_vhs_capture
 ```
 
@@ -103,10 +99,8 @@ Error messages are logged to stderr and can be captured in scripts.
 
 ## Compatibility
 
-- All existing GUI functionality is preserved
-- The application can still be used normally through the GUI
-- Command line options are completely optional
-- Works on Linux, Windows, and macOS (wherever the original application runs)
+- All existing GUI functionality is preserved; command line options are completely optional
+- Works on Linux, Windows, and macOS
 
 ## Technical Details
 
